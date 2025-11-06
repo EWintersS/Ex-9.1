@@ -1,0 +1,83 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RBAC React + Tailwind</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/axios/dist/axios.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100">
+<div id="root" class="min-h-screen p-6"></div>
+<script type="text/babel">
+function App(){
+  const [username,setUsername]=React.useState("");
+  const [role,setRole]=React.useState("User");
+  const [token,setToken]=React.useState(localStorage.getItem("token")||"");
+  const [claims,setClaims]=React.useState(token?JSON.parse(atob(token.split(".")[1])):null);
+  const [resp,setResp]=React.useState("");
+
+  const login=async()=>{
+    const r=await axios.post("/login",{username,role});
+    setToken(r.data.token);
+    localStorage.setItem("token",r.data.token);
+    setClaims(JSON.parse(atob(r.data.token.split(".")[1])));
+  };
+
+  const logout=()=>{
+    localStorage.removeItem("token");
+    setToken("");
+    setClaims(null);
+    setResp("");
+  };
+
+  const callApi=async(path)=>{
+    try{
+      const r=await axios.get(path,{headers:{Authorization:`Bearer ${token}`}});
+      setResp(JSON.stringify(r.data,null,2));
+    }catch(e){
+      setResp(e.response?JSON.stringify(e.response.data,null,2):e.message);
+    }
+  };
+
+  const allowed=(roles)=>claims&&roles.includes(claims.role);
+
+  return (
+    <div className="max-w-3xl mx-auto space-y-6">
+      <h1 className="text-2xl font-bold">RBAC Demo</h1>
+      {!token?(
+        <div className="grid gap-4 p-4 rounded-2xl bg-slate-900">
+          <input className="px-3 py-2 rounded-lg bg-slate-800 outline-none" placeholder="Username" value={username} onChange={e=>setUsername(e.target.value)}/>
+          <select className="px-3 py-2 rounded-lg bg-slate-800" value={role} onChange={e=>setRole(e.target.value)}>
+            <option>User</option>
+            <option>Moderator</option>
+            <option>Admin</option>
+          </select>
+          <button onClick={login} className="px-4 py-2 rounded-xl bg-indigo-600">Login</button>
+        </div>
+      ):(
+        <div className="grid gap-4 p-4 rounded-2xl bg-slate-900">
+          <div className="flex items-center justify-between">
+            <div className="text-sm opacity-80">Signed in as <span className="font-semibold">{claims.username}</span> • Role <span className="font-semibold">{claims.role}</span></div>
+            <button onClick={logout} className="px-3 py-1.5 rounded-xl bg-rose-600">Logout</button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <button onClick={()=>setResp(JSON.stringify({message:"Public Route"},null,2))} className="px-4 py-3 rounded-xl bg-slate-800">Public</button>
+            <button disabled={!allowed(["User","Moderator","Admin"])} onClick={()=>callApi("/user")} className={"px-4 py-3 rounded-xl "+(allowed(["User","Moderator","Admin"])? "bg-emerald-600":"bg-slate-700 opacity-50")}>User</button>
+            <button disabled={!allowed(["Moderator","Admin"])} onClick={()=>callApi("/moderator")} className={"px-4 py-3 rounded-xl "+(allowed(["Moderator","Admin"])? "bg-amber-600":"bg-slate-700 opacity-50")}>Moderator</button>
+            <button disabled={!allowed(["Admin"])} onClick={()=>callApi("/admin")} className={"px-4 py-3 rounded-xl "+(allowed(["Admin"])? "bg-indigo-600":"bg-slate-700 opacity-50")}>Admin</button>
+          </div>
+          <pre className="p-4 rounded-xl bg-slate-800 overflow-auto min-h-[140px]">{resp}</pre>
+        </div>
+      )}
+    </div>
+  );
+}
+const root=ReactDOM.createRoot(document.getElementById("root"));
+root.render(<App/>);
+</script>
+</body>
+</html>
